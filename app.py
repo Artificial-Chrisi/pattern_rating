@@ -14,6 +14,8 @@ Run:
 """
 
 import base64
+import csv
+import io
 import random
 from pathlib import Path
 
@@ -167,6 +169,9 @@ app_ui = ui.page_fluid(
 
         # stats panel
         ui.output_ui("stats_ui"),
+
+        # download button (hidden until at least 1 result)
+        ui.output_ui("download_btn_ui"),
 
         # reset button (hidden until at least 1 result)
         ui.output_ui("reset_btn_ui"),
@@ -358,6 +363,49 @@ def server(input, output, session):
         ax.set_facecolor("#f9fafb")
         fig.tight_layout()
         return fig
+
+    @render.ui
+    def download_btn_ui():
+        if not results():
+            return ui.div()
+        return ui.div(
+            ui.download_button("download_data", "📥  Download Results (CSV)",
+                             class_="btn-secondary",
+                             style="background: #3b82f6; color: #fff; margin-bottom: .6rem;"),
+        )
+
+    @render.download(
+        filename="pattern_rating_results.csv",
+        media_type="text/csv",
+    )
+    def download_data():
+        res = results()
+        if not res:
+            return
+
+        # Create CSV content
+        output = io.StringIO()
+        fieldnames = ["path", "source", "label"]
+        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in res:
+            writer.writerow(row)
+
+        # Also append summary statistics
+        rg = sum(1 for r in res if r["source"] == "random" and r["label"] == "good")
+        rb = sum(1 for r in res if r["source"] == "random" and r["label"] == "bad")
+        ng = sum(1 for r in res if r["source"] == "network" and r["label"] == "good")
+        nb = sum(1 for r in res if r["source"] == "network" and r["label"] == "bad")
+        nr = rg + rb
+        nn = ng + nb
+
+        output.write("\n\nSummary Statistics\n")
+        output.write("Source,Good,Bad,Total\n")
+        output.write(f"Random,{rg},{rb},{nr}\n")
+        output.write(f"Network,{ng},{nb},{nn}\n")
+        output.write(f"Total,{rg+ng},{rb+nb},{len(res)}\n")
+
+        yield output.getvalue().encode("utf-8")
 
     @render.ui
     def reset_btn_ui():
